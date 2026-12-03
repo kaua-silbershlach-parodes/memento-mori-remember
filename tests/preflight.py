@@ -11,8 +11,12 @@ Checks, in order:
      90th birthdays, 2,000th week, grid-full day, past 90, far future.
      For each: exit 0, README line matches independently recomputed numbers,
      PNG is 1009x1717, cell colours are exactly right (filled black, current
-     week red, future white, full grid all black).
-  4. Idempotency: running twice for today changes nothing.
+     week red, future white, full grid all black), AND the archive step:
+     the week's poster lands at calendar/decades/decade-N/year-YY/
+     week-NNNN.png byte-identical to the main poster (no archive file once
+     the grid is full).
+  4. Idempotency: running twice for today changes nothing (README, poster,
+     archive file all identical).
 
 Exit 0 only if every check passes. Prints a PASS/FAIL line per check.
 """
@@ -23,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 from datetime import date, timedelta
+from pathlib import Path
 
 from PIL import Image
 
@@ -126,6 +131,27 @@ def check_date(d, label):
             if cell_color(img, TOTAL_WEEKS - 1) != BLACK or cell_color(img, 0) != BLACK:
                 check(label, False, "full grid not all black")
                 return
+        # Archive step: week's poster at the age-folder path, byte-identical
+        # to the main poster; no archive file once the grid is full.
+        week_now = weeks + 1
+        if week_now <= TOTAL_WEEKS:
+            friday = BIRTH + timedelta(days=(week_now - 1) * 7)
+            age = friday.year - BIRTH.year - ((friday.month, friday.day) < (BIRTH.month, BIRTH.day))
+            arch = os.path.join(tmp, "calendar", "decades", f"decade-{age // 10}",
+                                f"year-{age:02d}", f"week-{week_now:04d}.png")
+            main_png = open(os.path.join(tmp, "docs", "life-calendar.png"), "rb").read()
+            if not os.path.exists(arch):
+                check(label, False, f"archive file missing: {arch}")
+                return
+            if open(arch, "rb").read() != main_png:
+                check(label, False, "archive PNG differs from main poster")
+                return
+        else:
+            cal = os.path.join(tmp, "calendar")
+            stray = list(Path(cal).rglob("*.png")) if os.path.exists(cal) else []
+            if stray:
+                check(label, False, f"archive file created past grid: {stray[0]}")
+                return
         check(label, True, f"{d} weeks={weeks:,}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -156,6 +182,7 @@ def main():
         check("steps: pip install pillow", "pip install pillow" in steps)
         check("steps: run script", "python tools/update_calendar.py" in steps)
         check("steps: commit+push", "git push" in steps and "git commit" in steps)
+        check("steps: git add includes calendar/", "calendar/" in steps)
         check("no tabs in YAML", "\t" not in open(WORKFLOW).read())
     except Exception as e:
         check("workflow YAML parses", False, str(e))
@@ -226,13 +253,18 @@ def main():
     try:
         r1 = run_script(tmp, day=date(2026, 12, 3))
         import hashlib
+        arch = os.path.join(tmp, "calendar", "decades", "decade-2", "year-23",
+                            "week-1217.png")
         h1 = (hashlib.md5(open(os.path.join(tmp, "README.md"), "rb").read()).hexdigest(),
-              hashlib.md5(open(os.path.join(tmp, "docs", "life-calendar.png"), "rb").read()).hexdigest())
+              hashlib.md5(open(os.path.join(tmp, "docs", "life-calendar.png"), "rb").read()).hexdigest(),
+              hashlib.md5(open(arch, "rb").read()).hexdigest() if os.path.exists(arch) else None)
         r2 = run_script(tmp, day=date(2026, 12, 3))
         h2 = (hashlib.md5(open(os.path.join(tmp, "README.md"), "rb").read()).hexdigest(),
-              hashlib.md5(open(os.path.join(tmp, "docs", "life-calendar.png"), "rb").read()).hexdigest())
-        check("idempotent for today", r1.returncode == 0 and r2.returncode == 0 and h1 == h2,
-              f"rc={r1.returncode}/{r2.returncode} {h1[0][:8]} / {h1[1][:8]}")
+              hashlib.md5(open(os.path.join(tmp, "docs", "life-calendar.png"), "rb").read()).hexdigest(),
+              hashlib.md5(open(arch, "rb").read()).hexdigest() if os.path.exists(arch) else None)
+        check("idempotent for today", r1.returncode == 0 and r2.returncode == 0 and h1 == h2
+              and h1[2] is not None,
+              f"rc={r1.returncode}/{r2.returncode} {h1[0][:8]} / {h1[1][:8]} / archive={str(h1[2])[:8]}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
