@@ -2,10 +2,10 @@ name: Update life calendar
 
 # One square is one week. Weeks start on Friday (birth was Friday 8 August
 # 2003), so this runs every Friday at 00:00 America/Sao_Paulo (03:00 UTC),
-# right when a new week starts. It regenerates the poster and the README
-# numbers line, saves the poster into the weekly archive
-# (calendar/decades/decade-N/year-YY/week-NNNN.png), and commits only when
-# something changed.
+# right when a new week starts. It regenerates the poster, saves it into
+# the weekly archive (calendar/decades/decade-N/year-YY/week-NNNN.png),
+# and commits only when something changed. The README holds only the image
+# and never changes, so it is not part of the commit.
 on:
   schedule:
     - cron: "0 3 * * 5"
@@ -27,6 +27,6 @@ jobs:
       - run: |
           git config user.name "Kauã Silbershlach Parodes"
           git config user.email "aeliteestrangeira@hotmail.com"
-          git add docs/life-calendar.png README.md calendar/
+          git add docs/life-calendar.png calendar/
           git diff --cached --quiet || git commit -m "$(python tools/update_calendar.py --message)"
           git push
