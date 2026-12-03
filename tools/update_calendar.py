@@ -13,11 +13,16 @@ Set CALENDAR_TODAY=YYYY-MM-DD to simulate another date (tests only).
 Usage:
   python3 tools/update_calendar.py            # update both files
   python3 tools/update_calendar.py --message  # print the commit message only
+
+After rendering, the poster is also saved into the weekly archive at
+calendar/decades/decade-N/year-YY/week-NNNN.png (the folder of the age at
+that week's Friday; no file once the grid is full, past week 4,680).
 """
 import os
 import re
+import shutil
 import sys
-from datetime import date
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
 BIRTH = date(2003, 8, 8)
@@ -120,6 +125,29 @@ def render_poster(n):
     img.save(IMAGE)
 
 
+def archive_path(n):
+    """Archive path for the current week's poster, or None past the grid."""
+    week = n["week_now"]
+    if week > TOTAL_WEEKS:
+        return None
+    friday = BIRTH + timedelta(days=(week - 1) * 7)
+    age = friday.year - BIRTH.year - ((friday.month, friday.day) < (BIRTH.month, BIRTH.day))
+    return os.path.join(ROOT, "calendar", "decades", f"decade-{age // 10}",
+                        f"year-{age:02d}", f"week-{week:04d}.png")
+
+
+def archive_poster(n):
+    """Save this week's poster into the weekly archive. Returns the path,
+    or None when the grid is already full (no slot for this week)."""
+    path = archive_path(n)
+    if path is None:
+        print("past the grid — no archive file for this week")
+        return None
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    shutil.copyfile(IMAGE, path)
+    return path
+
+
 def update_readme(n):
     text = open(README).read()
     pattern = re.compile(
@@ -141,10 +169,11 @@ def main():
         print(f"Update life calendar to week {n['week_now']:,} (as of {n['date']})")
         return 0
     render_poster(n)
+    archived = archive_poster(n)
     ok = update_readme(n)
     print(f"date: {n['date']} | days lived: {n['days']:,} | weeks lived: {n['weeks']:,} "
           f"({n['pct']}%) | week now: {n['week_now']:,} | weeks left: {n['weeks_left']:,} | "
-          f"days left: {n['days_left']:,} | readme updated: {ok}")
+          f"days left: {n['days_left']:,} | archived: {archived} | readme updated: {ok}")
     return 0 if ok else 1
 
 
