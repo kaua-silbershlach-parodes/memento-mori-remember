@@ -1,0 +1,30 @@
+name: Update life calendar
+
+# One square is one week. Weeks start on Friday (birth was Friday 8 August
+# 2003), so this runs every Friday at 00:00 America/Sao_Paulo (03:00 UTC),
+# right when a new week starts. It regenerates the poster and the README
+# numbers line, and commits only when something changed.
+on:
+  schedule:
+    - cron: "0 3 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow
+      - run: python tools/update_calendar.py
+      - run: |
+          git config user.name "Kauã Silbershlach Parodes"
+          git config user.email "aeliteestrangeira@hotmail.com"
+          git add docs/life-calendar.png README.md
+          git diff --cached --quiet || git commit -m "$(python tools/update_calendar.py --message)"
+          git push
