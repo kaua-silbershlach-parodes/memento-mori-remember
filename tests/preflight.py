@@ -5,12 +5,13 @@ Checks, in order:
   1. update_calendar.py compiles and the workflow YAML parses (cron, steps,
      permissions, no tabs).
   2. CLI edge cases: --message, invalid date, date before birth, README
-     without the numbers line, running from another directory.
+     without a numbers line (the script must succeed: the README holds only
+     the image and never changes), running from another directory.
   3. Date matrix: every Friday 2026-12-04 -> 2031-12-31 (a new week starts
      each Friday) plus spot dates: leap day, 10,000th day, 30th/50th/80th/
      90th birthdays, 2,000th week, grid-full day, past 90, far future.
-     For each: exit 0, README line matches independently recomputed numbers,
-     PNG is 1009x1717, cell colours are exactly right (filled black, current
+     For each: exit 0, README byte-identical (never touched), PNG is
+     1009x1717, cell colours are exactly right (filled black, current
      week red, future white, full grid all black), AND the archive step:
      the week's poster lands at calendar/decades/decade-N/year-YY/
      week-NNNN.png byte-identical to the main poster (no archive file once
@@ -64,14 +65,6 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + (f" — {detail}" if detail else ""))
 
 
-def expected_line(d):
-    days = (d - BIRTH).days
-    weeks = days // 7
-    pct = min(100.0, weeks / TOTAL_WEEKS * 100)
-    return (f"As of {d.strftime('%-d %B %Y')}: {days:,} days lived, "
-            f"{weeks:,} weeks of 4,680 ({pct:.1f}%)")
-
-
 def fresh_dir():
     tmp = tempfile.mkdtemp(prefix="memento-preflight-")
     os.makedirs(os.path.join(tmp, "docs"))
@@ -107,9 +100,9 @@ def check_date(d, label):
         if p.returncode != 0:
             check(label, False, f"exit {p.returncode}: {p.stdout.strip()} {p.stderr.strip()[-200:]}")
             return
-        readme = open(os.path.join(tmp, "README.md")).read()
-        if expected_line(d) not in readme:
-            check(label, False, "README line mismatch")
+        readme = open(os.path.join(tmp, "README.md"), "rb").read()
+        if readme != open(README_SRC, "rb").read():
+            check(label, False, "README changed (it must stay untouched)")
             return
         img = Image.open(os.path.join(tmp, "docs", "life-calendar.png"))
         if img.size != (1009, 1717) or img.mode != "RGB":
@@ -201,16 +194,21 @@ def main():
         check("date before birth exits 2", p.returncode == 2)
         bad = os.path.join(tmp, "README.md")
         open(bad, "w").write("# Memento Mori\n\nNo numbers line here.\n")
+        before = open(bad, "rb").read()
         p = run_script(tmp, day=date(2026, 12, 4))
-        check("missing numbers line exits 1", p.returncode == 1)
+        check("README without numbers line succeeds",
+              p.returncode == 0 and open(bad, "rb").read() == before,
+              f"exit {p.returncode}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
     tmp = fresh_dir()
     try:
         p = run_script(tmp, day=date(2026, 12, 4), cwd="/")
-        check("runs from another cwd", p.returncode == 0 and
-              expected_line(date(2026, 12, 4)) in open(os.path.join(tmp, "README.md")).read())
+        arch = os.path.join(tmp, "calendar", "decades", "decade-2", "year-23",
+                            "week-1218.png")
+        check("runs from another cwd", p.returncode == 0 and os.path.exists(arch),
+              f"exit {p.returncode}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
