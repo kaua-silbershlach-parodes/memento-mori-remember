@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Update the life calendar: poster image + README numbers line.
+"""Update the life calendar: poster image + weekly archive copy.
 
 Runs in the memento-mori-remember repo (locally or in GitHub Actions).
 Reads nothing from the network. Writes:
   - docs/life-calendar.png (regenerated poster)
-  - README.md (numbers line: days lived, weeks lived, % of 4,680)
+  - calendar/decades/decade-N/year-YY/week-NNNN.png (this week's archive copy)
+
+The README holds only the image (no numbers line): the numbers live
+inside the poster itself (subtitle + footer), so the README never changes.
 
 The calendar counts from birth, Friday 8 August 2003. One square is one
 week; a new week starts every Friday. Today is read in America/Sao_Paulo.
 Set CALENDAR_TODAY=YYYY-MM-DD to simulate another date (tests only).
 
 Usage:
-  python3 tools/update_calendar.py            # update both files
+  python3 tools/update_calendar.py            # update the poster + archive
   python3 tools/update_calendar.py --message  # print the commit message only
 
 After rendering, the poster is also saved into the weekly archive at
@@ -19,7 +22,6 @@ calendar/decades/decade-N/year-YY/week-NNNN.png (the folder of the age at
 that week's Friday; no file once the grid is full, past week 4,680).
 """
 import os
-import re
 import shutil
 import sys
 from datetime import date, timedelta
@@ -30,7 +32,6 @@ TOTAL_WEEKS = 90 * 52  # 4,680
 TOTAL_DAYS = round(90 * 365.2425)  # 32,872
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMAGE = os.path.join(ROOT, "docs", "life-calendar.png")
-README = os.path.join(ROOT, "README.md")
 
 DATE_FMT = "%-d %B %Y"  # 3 December 2026
 
@@ -148,21 +149,6 @@ def archive_poster(n):
     return path
 
 
-def update_readme(n):
-    text = open(README).read()
-    pattern = re.compile(
-        r"As of [^:]+: [\d,]+ days lived, [\d,]+ weeks of 4,680 \([\d.]+%\)"
-    )
-    new = (f"As of {n['date']}: {n['days']:,} days lived, "
-           f"{n['weeks']:,} weeks of 4,680 ({n['pct']}%)")
-    updated, count = pattern.subn(new, text)
-    if count != 1:
-        print(f"README numbers line found {count} times, expected 1 — not updated")
-        return False
-    open(README, "w").write(updated)
-    return True
-
-
 def main():
     n = numbers(today())
     if "--message" in sys.argv:
@@ -170,11 +156,10 @@ def main():
         return 0
     render_poster(n)
     archived = archive_poster(n)
-    ok = update_readme(n)
     print(f"date: {n['date']} | days lived: {n['days']:,} | weeks lived: {n['weeks']:,} "
           f"({n['pct']}%) | week now: {n['week_now']:,} | weeks left: {n['weeks_left']:,} | "
-          f"days left: {n['days_left']:,} | archived: {archived} | readme updated: {ok}")
-    return 0 if ok else 1
+          f"days left: {n['days_left']:,} | archived: {archived}")
+    return 0
 
 
 if __name__ == "__main__":
